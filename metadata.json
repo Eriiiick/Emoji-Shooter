@@ -1,0 +1,7 @@
+{
+  "name": "Emoji Slingshot",
+  "description": "Yesssir",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
