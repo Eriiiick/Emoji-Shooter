@@ -1,3 +1,4 @@
+
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -12,7 +13,7 @@ const PINCH_THRESHOLD = 0.05;
 const GRAVITY = 0.0; 
 const FRICTION = 0.998; 
 
-const BUBBLE_RADIUS = 22;
+const BUBBLE_RADIUS = 24;
 const ROW_HEIGHT = BUBBLE_RADIUS * Math.sqrt(3);
 const GRID_COLS = 12;
 const GRID_ROWS = 8;
@@ -22,14 +23,14 @@ const MAX_DRAG_DIST = 180;
 const MIN_FORCE_MULT = 0.15;
 const MAX_FORCE_MULT = 0.45;
 
-// Material Design Colors & Scoring Strategy
-const COLOR_CONFIG: Record<BubbleColor, { hex: string, points: number, label: string }> = {
-  red:    { hex: '#ef5350', points: 100, label: 'Red' },     // Material Red 400
-  blue:   { hex: '#42a5f5', points: 150, label: 'Blue' },    // Material Blue 400
-  green:  { hex: '#66bb6a', points: 200, label: 'Green' },   // Material Green 400
-  yellow: { hex: '#ffee58', points: 250, label: 'Yellow' },  // Material Yellow 400
-  purple: { hex: '#ab47bc', points: 300, label: 'Purple' },  // Material Purple 400
-  orange: { hex: '#ffa726', points: 500, label: 'Orange' }   // Material Orange 400
+// Material Design Colors & Scoring Strategy with Emoji mapping
+const COLOR_CONFIG: Record<BubbleColor, { hex: string, points: number, label: string, emoji: string }> = {
+  red:    { hex: '#ef5350', points: 100, label: 'Strawberry', emoji: '🍓' },
+  blue:   { hex: '#42a5f5', points: 150, label: 'Diamond', emoji: '💎' },
+  green:  { hex: '#66bb6a', points: 200, label: 'Kiwi', emoji: '🥝' },
+  yellow: { hex: '#ffee58', points: 250, label: 'Banana', emoji: '🍌' },
+  purple: { hex: '#ab47bc', points: 300, label: 'Crystal', emoji: '🔮' },
+  orange: { hex: '#ffa726', points: 500, label: 'Tangerine', emoji: '🍊' }
 };
 
 const COLOR_KEYS: BubbleColor[] = ['red', 'blue', 'green', 'yellow', 'purple', 'orange'];
@@ -335,30 +336,20 @@ const GeminiSlingshot: React.FC = () => {
   // --- Rendering Helper ---
   const drawBubble = (ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, colorKey: BubbleColor) => {
     const config = COLOR_CONFIG[colorKey];
-    const baseColor = config.hex;
     
-    // Main Sphere Gradient (gives 3D depth)
-    // Shifted focus to top-left for light source
-    const grad = ctx.createRadialGradient(x - radius * 0.3, y - radius * 0.3, radius * 0.1, x, y, radius);
-    grad.addColorStop(0, '#ffffff');             // Specular highlight center (brightest)
-    grad.addColorStop(0.2, baseColor);           // Main color body
-    grad.addColorStop(1, adjustColor(baseColor, -60)); // Shadowed edge (darkest)
-
+    ctx.save();
+    // Draw a subtle background for the emoji bubble
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = grad;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
     ctx.fill();
 
-    // Subtle Outline for definition
-    ctx.strokeStyle = adjustColor(baseColor, -80);
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    
-    // Secondary "Glossy" Highlight (Hard reflection)
-    ctx.beginPath();
-    ctx.ellipse(x - radius * 0.3, y - radius * 0.35, radius * 0.25, radius * 0.15, Math.PI / 4, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-    ctx.fill();
+    // Emoji Rendering
+    ctx.font = `${radius * 1.6}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(config.emoji, x, y + radius * 0.1); 
+    ctx.restore();
   };
 
   // --- Main Game Loop ---
@@ -608,9 +599,6 @@ const GeminiSlingshot: React.FC = () => {
           drawBubble(ctx, b.x, b.y, BUBBLE_RADIUS - 1, b.color);
       });
 
-      // --- Trajectory Line (Previously Commented Out) ---
-      // Logic removed per request to clean up file, but previously existed here.
-
       // Laser Sight
       const currentAimTarget = aimTargetRef.current;
       const thinking = isAiThinkingRef.current;
@@ -654,8 +642,6 @@ const GeminiSlingshot: React.FC = () => {
           
           ctx.restore();
       }
-      
-      // Removed Canvas "ANALYZING..." drawing code from here
 
       // Slingshot Band (Back)
       const bandColor = isPinching.current ? '#fdd835' : 'rgba(255,255,255,0.4)';
@@ -670,7 +656,6 @@ const GeminiSlingshot: React.FC = () => {
       }
 
       // Draw Slingshot Ball (Projectile)
-      // If locked, we draw it slightly faded to indicate inactivity
       ctx.save();
       if (isLocked && !isFlying.current) {
           ctx.globalAlpha = 0.5;
@@ -721,13 +706,11 @@ const GeminiSlingshot: React.FC = () => {
       ctx.restore();
 
       // --- CAPTURE SCREENSHOT IF REQUESTED ---
-      // We do this at the end of the render loop to ensure everything is drawn
       if (captureRequestRef.current) {
         captureRequestRef.current = false;
         
-        // --- OPTIMIZATION: Resize & Compress Image before sending ---
         const offscreen = document.createElement('canvas');
-        const targetWidth = 480; // Small width is sufficient for color/layout analysis
+        const targetWidth = 480; 
         const scale = Math.min(1, targetWidth / canvas.width);
         
         offscreen.width = canvas.width * scale;
@@ -736,10 +719,7 @@ const GeminiSlingshot: React.FC = () => {
         const oCtx = offscreen.getContext('2d');
         if (oCtx) {
             oCtx.drawImage(canvas, 0, 0, offscreen.width, offscreen.height);
-            // Use JPEG at 0.6 quality for faster upload/processing
             const screenshot = offscreen.toDataURL("image/jpeg", 0.6);
-            
-            // Send to AI (non-blocking for render loop, but locks game logic)
             setTimeout(() => performAiAnalysis(screenshot), 0);
         }
       }
@@ -835,7 +815,7 @@ const GeminiSlingshot: React.FC = () => {
         {/* HUD: Color Picker */}
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-40">
             <div className="bg-[#1e1e1e] px-6 py-4 rounded-[32px] border border-[#444746] shadow-2xl flex items-center gap-4">
-                <p className="text-xs text-[#c4c7c5] uppercase font-bold tracking-wider mr-2 hidden md:block">Select Color</p>
+                <p className="text-xs text-[#c4c7c5] uppercase font-bold tracking-wider mr-2 hidden md:block">Select Emoji</p>
                 {availableColors.length === 0 ? (
                     <p className="text-sm text-gray-500">No ammo</p>
                 ) : (
@@ -848,24 +828,23 @@ const GeminiSlingshot: React.FC = () => {
                             <button
                                 key={color}
                                 onClick={() => setSelectedColor(color)}
-                                className={`relative w-14 h-14 rounded-full transition-all duration-300 transform flex items-center justify-center
+                                className={`relative w-14 h-14 rounded-full transition-all duration-300 transform flex items-center justify-center text-3xl
                                     ${isSelected ? 'scale-110 ring-4 ring-white/50 z-10' : 'opacity-80 hover:opacity-100 hover:scale-105'}
                                 `}
                                 style={{ 
-                                    background: `radial-gradient(circle at 35% 35%, ${config.hex}, ${adjustColor(config.hex, -60)})`,
+                                    background: isSelected ? `rgba(255,255,255,0.1)` : 'transparent',
                                     boxShadow: isSelected 
-                                        ? `0 0 20px ${config.hex}, inset 0 -4px 4px rgba(0,0,0,0.3)`
-                                        : '0 4px 6px rgba(0,0,0,0.3), inset 0 -4px 4px rgba(0,0,0,0.3)'
+                                        ? `0 0 20px ${config.hex}88`
+                                        : 'none'
                                 }}
                             >
-                                {/* Glossy highlight for button */}
-                                <div className="absolute top-2 left-3 w-4 h-2 bg-white/40 rounded-full transform -rotate-45 filter blur-[1px]" />
+                                <span>{config.emoji}</span>
                                 
                                 {isRecommended && !isSelected && (
                                     <span className="absolute -top-1 -right-1 w-5 h-5 bg-white text-black text-[10px] font-bold flex items-center justify-center rounded-full animate-bounce shadow-md">!</span>
                                 )}
                                 {isSelected && (
-                                    <MousePointerClick className="w-6 h-6 text-white/90 drop-shadow-md" />
+                                    <MousePointerClick className="absolute -bottom-2 -right-2 w-6 h-6 text-white/90 drop-shadow-md" />
                                 )}
                             </button>
                         )
@@ -922,9 +901,9 @@ const GeminiSlingshot: React.FC = () => {
              {aiRecommendedColor && (
                 <div className="flex items-center gap-2 mt-3 bg-black/20 p-2 rounded">
                     <Target className="w-4 h-4 text-gray-400" />
-                    <span className="text-xs text-gray-400 uppercase tracking-wide">Rec. Color:</span>
+                    <span className="text-xs text-gray-400 uppercase tracking-wide">Rec. Emoji:</span>
                     <span className="text-xs font-bold uppercase" style={{ color: COLOR_CONFIG[aiRecommendedColor].hex }}>
-                        {COLOR_CONFIG[aiRecommendedColor].label}
+                        {COLOR_CONFIG[aiRecommendedColor].emoji} {COLOR_CONFIG[aiRecommendedColor].label}
                     </span>
                 </div>
              )}
@@ -958,7 +937,6 @@ const GeminiSlingshot: React.FC = () => {
                         <Eye className="w-3 h-3" /> Vision Input
                     </div>
                     <div className="rounded-lg overflow-hidden border border-[#444746] bg-black/50 relative group">
-                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={debugInfo.screenshotBase64} alt="AI Vision" className="w-full h-auto opacity-80 group-hover:opacity-100 transition-opacity" />
                         <div className="absolute bottom-0 left-0 right-0 bg-black/70 p-1 text-[10px] text-center text-gray-400 font-mono">
                             Sent to gemini-3-flash
@@ -994,9 +972,9 @@ const GeminiSlingshot: React.FC = () => {
                             </div>
                          </div>
                          <div className="bg-[#2a2a2a] p-2 rounded border border-[#444746]">
-                            <p className="text-[10px] text-gray-500 mb-1">Rec. Color</p>
+                            <p className="text-[10px] text-gray-500 mb-1">Rec. Emoji</p>
                             <div className="flex items-center gap-1 text-[#e3e3e3] font-mono font-bold capitalize">
-                                {debugInfo.parsedResponse?.recommendedColor || '--'}
+                                {debugInfo.parsedResponse?.recommendedColor ? COLOR_CONFIG[debugInfo.parsedResponse.recommendedColor as BubbleColor]?.emoji : '--'}
                             </div>
                          </div>
                     </div>
